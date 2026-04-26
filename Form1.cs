@@ -65,19 +65,44 @@ namespace MouseKeyCV
         }
 
         /// <summary>
-        /// 當表單載入時執行，初始化勾子。
+        /// 當表單載入時執行。
         /// </summary>
         private void Form1_Load(object sender, EventArgs e)
         {
-            _hookID = SetHook(_proc);
+            // 預設不自動啟動，由使用者勾選
         }
 
         /// <summary>
-        /// 當表單關閉時執行，卸載勾子以釋放資源。
+        /// 當勾選狀態改變時，啟動或關閉滑鼠勾子。
+        /// </summary>
+        private void chkEnable_CheckedChanged(object sender, EventArgs e)
+        {
+            if (chkEnable.Checked)
+            {
+                if (_hookID == IntPtr.Zero)
+                {
+                    _hookID = SetHook(_proc);
+                }
+            }
+            else
+            {
+                if (_hookID != IntPtr.Zero)
+                {
+                    UnhookWindowsHookEx(_hookID);
+                    _hookID = IntPtr.Zero;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 當表單關閉時執行，確保卸載勾子。
         /// </summary>
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
         {
-            UnhookWindowsHookEx(_hookID);
+            if (_hookID != IntPtr.Zero)
+            {
+                UnhookWindowsHookEx(_hookID);
+            }
         }
 
         /// <summary>
@@ -119,7 +144,7 @@ namespace MouseKeyCV
         }
 
         /// <summary>
-        /// 處理自定義的滑鼠動作邏輯（複製、貼上、倒退）。
+        /// 處理自定義的滑鼠動作邏輯（複製、貼上、倒退），並觸發 UI 回饋。
         /// </summary>
         /// <param name="msg">滑鼠訊息代碼。</param>
         /// <param name="mouseData">包含 XButton 資訊的資料。</param>
@@ -128,7 +153,7 @@ namespace MouseKeyCV
             if ((DateTime.Now - _lastActionTime).TotalMilliseconds < CooldownMs)
                 return;
 
-            byte ctrl = 0x11;
+            byte ctrlKey = 0x11;
             
             if (msg == WM_XBUTTONDOWN)
             {
@@ -136,20 +161,22 @@ namespace MouseKeyCV
                 if (xbutton == XBUTTON1)
                 {
                     // Copy (Ctrl + C)
-                    keybd_event(ctrl, 0, 0, 0);
+                    keybd_event(ctrlKey, 0, 0, 0);
                     keybd_event((byte)Keys.C, 0, 0, 0);
                     keybd_event((byte)Keys.C, 0, 0x0002, 0);
-                    keybd_event(ctrl, 0, 0x0002, 0);
+                    keybd_event(ctrlKey, 0, 0x0002, 0);
                     _lastActionTime = DateTime.Now;
+                    ShowFeedback(pictureBox1, pictureBox3); // Ctrl + C 發亮
                 }
                 else if (xbutton == XBUTTON2)
                 {
                     // Paste (Ctrl + V)
-                    keybd_event(ctrl, 0, 0, 0);
+                    keybd_event(ctrlKey, 0, 0, 0);
                     keybd_event((byte)Keys.V, 0, 0, 0);
                     keybd_event((byte)Keys.V, 0, 0x0002, 0);
-                    keybd_event(ctrl, 0, 0x0002, 0);
+                    keybd_event(ctrlKey, 0, 0x0002, 0);
                     _lastActionTime = DateTime.Now;
+                    ShowFeedback(pictureBox1, pictureBox4); // Ctrl + V 發亮
                 }
             }
             else if (msg == WM_MBUTTONDOWN)
@@ -158,7 +185,40 @@ namespace MouseKeyCV
                 keybd_event((byte)Keys.Back, 0, 0, 0);
                 keybd_event((byte)Keys.Back, 0, 0x0002, 0);
                 _lastActionTime = DateTime.Now;
+                ShowFeedback(pictureBox2); // Backspace 發亮
             }
+        }
+
+        /// <summary>
+        /// 讓指定的 PictureBox 產生暫時發亮的視覺回饋。
+        /// </summary>
+        /// <param name="pbs">要發亮的 PictureBox 陣列。</param>
+        private async void ShowFeedback(params PictureBox[] pbs)
+        {
+            try
+            {
+                // 由於 Hook 可能在不同的執行緒環境，確保 UI 更新在主執行緒
+                if (this.InvokeRequired)
+                {
+                    this.Invoke(new Action(() => ShowFeedback(pbs)));
+                    return;
+                }
+
+                Color glowColor = Color.FromArgb(60, 60, 60); // 深灰色發光感，在黑色背景下很明顯
+                
+                foreach (var pb in pbs)
+                {
+                    pb.BackColor = glowColor;
+                }
+
+                await Task.Delay(200); // 發亮持續 200 毫秒
+
+                foreach (var pb in pbs)
+                {
+                    pb.BackColor = Color.Transparent;
+                }
+            }
+            catch { /* 忽略可能的 UI 處置異常 */ }
         }
 
         /// <summary>
