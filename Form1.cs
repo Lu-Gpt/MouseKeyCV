@@ -13,6 +13,14 @@ using System.Windows.Forms;
 
 namespace MouseKeyCV
 {
+    /// <summary>
+    /// 主視窗類別：實作全域滑鼠勾子以攔截並重定向滑鼠按鍵功能。
+    /// 執行邏輯：
+    /// 1. 在表單載入時呼叫 SetHook 安裝低階滑鼠勾子 (WH_MOUSE_LL)。
+    /// 2. 透過 HookCallback 監控系統所有滑鼠事件。
+    /// 3. 當偵測到中鍵或側鍵 (XButton1/2) 時，執行自定義動作（複製、貼上、倒退）並回傳 1 以攔截訊息，防止系統執行預設動作。
+    /// 4. 表單關閉時呼叫 UnhookWindowsHookEx 釋放資源。
+    /// </summary>
     public partial class Form1 : Form
     {
         // Win32 API Constants
@@ -45,24 +53,38 @@ namespace MouseKeyCV
         private IntPtr _hookID = IntPtr.Zero;
 
         private DateTime _lastActionTime = DateTime.MinValue;
-        private const int CooldownMs = 500; // 避免連點的冷卻時間，原程式是3000ms但那會造成UI凍結
+        private const int CooldownMs = 500; // 避免連點的冷卻時間
 
+        /// <summary>
+        /// 初始化 Form1 類別的新執行個體。
+        /// </summary>
         public Form1()
         {
             InitializeComponent();
             _proc = HookCallback;
         }
 
+        /// <summary>
+        /// 當表單載入時執行，初始化勾子。
+        /// </summary>
         private void Form1_Load(object sender, EventArgs e)
         {
             _hookID = SetHook(_proc);
         }
 
+        /// <summary>
+        /// 當表單關閉時執行，卸載勾子以釋放資源。
+        /// </summary>
         private void Form1_FormClosing(object sender, FormClosingEventArgs e)
         {
             UnhookWindowsHookEx(_hookID);
         }
 
+        /// <summary>
+        /// 安裝低階滑鼠勾子。
+        /// </summary>
+        /// <param name="proc">勾子回呼函式委派。</param>
+        /// <returns>勾子的識別碼控制項。</returns>
         private IntPtr SetHook(LowLevelMouseProc proc)
         {
             using (Process curProcess = Process.GetCurrentProcess())
@@ -72,6 +94,9 @@ namespace MouseKeyCV
             }
         }
 
+        /// <summary>
+        /// 滑鼠勾子的回呼函式，負責過濾與攔截特定滑鼠訊息。
+        /// </summary>
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
             if (nCode >= 0)
@@ -86,13 +111,18 @@ namespace MouseKeyCV
                         HandleMouseAction(msg, hookStruct.mouseData);
                     }
 
-                    // 回傳非零值以「註銷」或是說攔截掉這個訊息，防止系統執行預設動作
+                    // 回傳 1 表示已處理該訊息，系統將不再傳遞此訊息給其他程式或執行預設動作
                     return (IntPtr)1;
                 }
             }
             return CallNextHookEx(_hookID, nCode, wParam, lParam);
         }
 
+        /// <summary>
+        /// 處理自定義的滑鼠動作邏輯（複製、貼上、倒退）。
+        /// </summary>
+        /// <param name="msg">滑鼠訊息代碼。</param>
+        /// <param name="mouseData">包含 XButton 資訊的資料。</param>
         private void HandleMouseAction(int msg, uint mouseData)
         {
             if ((DateTime.Now - _lastActionTime).TotalMilliseconds < CooldownMs)
@@ -131,6 +161,9 @@ namespace MouseKeyCV
             }
         }
 
+        /// <summary>
+        /// 低階滑鼠勾子資訊結構。
+        /// </summary>
         [StructLayout(LayoutKind.Sequential)]
         private struct MSLLHOOKSTRUCT
         {
@@ -141,6 +174,9 @@ namespace MouseKeyCV
             public IntPtr dwExtraInfo;
         }
 
+        /// <summary>
+        /// 座標點結構。
+        /// </summary>
         [StructLayout(LayoutKind.Sequential)]
         private struct POINT
         {
